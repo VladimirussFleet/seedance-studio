@@ -178,10 +178,9 @@ export function cameraState(project, t) {
     const tt = k0 + u * (kN - k0);
     let i = 0; while (i < K.length - 2 && K[i + 1].t < tt) i++;
     const a = K[i], b = K[i + 1], k = clamp((tt - a.t) / Math.max(1e-6, b.t - a.t));
-    const A = K[i - 1] || a, B = K[i + 2] || b;
-    pos = a.pos.map((_, j) => cr(A.pos[j], a.pos[j], b.pos[j], B.pos[j], k));
-    target = a.target.map((_, j) => cr(A.target[j], a.target[j], b.target[j], B.target[j], k));
-    lens = lerp(a.lens || 35, b.lens || 35, k);
+    // кривая по времени ключей: неравные промежутки не дают рывков, камера не проскакивает за ключ
+    const H = (f) => f(a).map((_, j) => herm(K, i, j, f, k));
+    pos = H((x) => x.pos); target = H((x) => x.target); lens = H((x) => [x.lens || 35])[0];
   }
   pos = [...pos]; target = [...target];
   // камера за объектом: ключи заданы в его локальных координатах (X, Y вверх, Z вперёд)
