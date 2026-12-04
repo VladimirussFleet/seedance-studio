@@ -254,8 +254,8 @@ const MODEL_POSES = {
   hair: (P, t) => { const l = P.limbs.L; l.sh.rotation.z = 0.6; l.sh.rotation.x = -1.6; l.el.rotation.x = -2.3; l.el.rotation.z = 0.1;
     P.head.rotation.z = -0.18; P.head.rotation.y = 0.2 + Math.sin(t * 1.8) * 0.05; P.torso.rotation.z = 0.06; },
   glasses: (P, t) => { const l = P.limbs.L; l.sh.rotation.z = -0.5; l.sh.rotation.x = -0.75; l.el.rotation.x = -2.35; l.el.rotation.z = 0.15; P.head.rotation.x = 0.1 + Math.sin(t * 2) * 0.02; },
-  legUp: (P, t) => { akimbo(P.limbs.L); const r = P.limbs.R; r.hip.rotation.x = -1.05; r.kn.rotation.x = 1.45;
-    P.torso.rotation.x = -0.08; P.torso.rotation.z = -0.06; P.head.rotation.z = 0.08; P.hips.position.y = 0.96; },
+  legUp: (P, t) => { akimbo(P.limbs.L); const r = P.limbs.R; r.hip.rotation.x = -0.5; r.hip.rotation.z = 0.16; r.kn.rotation.x = 0.95; r.foot.rotation.x = 0.55; P.hips.rotation.z = 0.06;
+    P.torso.rotation.x = -0.04; P.torso.rotation.z = -0.08; P.head.rotation.z = 0.08; },
 };
 // плавный переход между позами соседних ключей
 const POSE_BLEND = 0.45;
@@ -268,7 +268,7 @@ function poseBlendInfo(o, t) {
   return cur === prev || u >= 1 ? null : { cur, prev, w: u * u * (3 - 2 * u) };
 }
 function snapPose(P) {
-  const J = [P.hips, P.torso, P.head]; for (const k of ['L', 'R']) { const l = P.limbs[k]; J.push(l.sh, l.el, l.hip, l.kn); }
+  const J = [P.hips, P.torso, P.head]; for (const k of ['L', 'R']) { const l = P.limbs[k]; J.push(l.sh, l.el, l.hip, l.kn, l.foot); }
   return J.map((j) => [j, j.rotation.clone(), j.position.clone()]);
 }
 function poseAnimated(g, o, t, pose, project) {
@@ -288,7 +288,7 @@ function posePerson(g, o, t, pose, project) {
   const ph = (dist / (running ? 1.1 : 0.72)) * Math.PI;   // фаза шага из пройденного пути
   // сброс
   hips.position.set(0, 0.95, 0); hips.rotation.set(0, 0, 0); torso.rotation.set(0, 0, 0); head.rotation.set(0, 0, 0);
-  for (const k of ['L', 'R']) { const l = limbs[k]; l.sh.rotation.set(0, 0, k === 'L' ? -0.08 : 0.08); l.el.rotation.set(0, 0, 0); l.hip.rotation.set(0, 0, 0); l.kn.rotation.set(0, 0, 0); }
+  for (const k of ['L', 'R']) { const l = limbs[k]; l.sh.rotation.set(0, 0, k === 'L' ? -0.08 : 0.08); l.el.rotation.set(0, 0, 0); l.hip.rotation.set(0, 0, 0); l.kn.rotation.set(0, 0, 0); l.foot.rotation.set(0, 0, 0); }
   if (pose === 'auto') {
     const sL = Math.sin(ph), sR = -sL;
     limbs.L.hip.rotation.x = -amp * sL; limbs.R.hip.rotation.x = -amp * sR;
