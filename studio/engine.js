@@ -35,7 +35,7 @@ export function newProject(name = 'Новая сцена', vertical = false) {
 
 export const HERO_COLORS = ['#ff3b30', '#0a84ff', '#ffcc00', '#30d158', '#ff9f0a', '#ff2d92', '#bf5af2', '#64d2ff'];
 export const DEFAULT_LOOK = { skin: '#d9a88a', hair: '#3b2a20', hairStyle: 'short', top: '#2f4f7f', bottom: '#2b2b30', shoes: '#1d1d1f', build: 1 };
-export const POSES = { auto: 'авто (стоит / идёт / бежит)', sit: 'сидит', crouch: 'присела перед прыжком', jump: 'в прыжке', wave: 'машет рукой', point: 'показывает вперёд', armsUp: 'руки вверх', lie: 'лежит' };
+export const POSES = { auto: 'авто (стоит / идёт / бежит)', sit: 'сидит', crouch: 'присела перед прыжком', jump: 'в прыжке', wave: 'машет рукой', point: 'показывает вперёд', armsUp: 'руки вверх', lie: 'лежит', hip: 'рука на талии', hat: 'поправляет шляпу', hair: 'поправляет волосы', legUp: 'поднимает ногу', glasses: 'поправляет очки' };
 export const PIVOTS = { center: 'центр', 'x-': 'край −X', 'x+': 'край +X', 'z-': 'край −Z (зад)', 'z+': 'край +Z (перёд)' };
 
 // ---------- ключи объекта: позиция, поворот, поза, масштаб ----------
@@ -245,6 +245,40 @@ function buildPerson(o) {
   return root;
 }
 
+// модельные позы: левая рука свободна (правая держит сумку), лёгкое покачивание, чтобы поза жила
+const akimbo = (l) => { l.sh.rotation.z = 0.7; l.sh.rotation.x = 0.12; l.el.rotation.z = -1.85; l.el.rotation.x = -0.2; };
+const MODEL_POSES = {
+  hip: (P, t) => { akimbo(P.limbs.L); P.hips.rotation.z = 0.05; P.torso.rotation.z = -0.07; P.head.rotation.z = 0.06 + Math.sin(t * 1.3) * 0.02; P.limbs.R.hip.rotation.z = -0.05; },
+  hat: (P, t) => { const l = P.limbs.L; l.sh.rotation.z = 0.3; l.sh.rotation.x = -2.0; l.el.rotation.x = -1.75; l.el.rotation.z = 0.35;
+    P.head.rotation.z = 0.14 + Math.sin(t * 2.2) * 0.03; P.head.rotation.x = 0.08; P.torso.rotation.z = -0.05; P.hips.rotation.z = 0.05; },
+  hair: (P, t) => { const l = P.limbs.L; l.sh.rotation.z = 0.6; l.sh.rotation.x = -1.6; l.el.rotation.x = -2.3; l.el.rotation.z = 0.1;
+    P.head.rotation.z = -0.18; P.head.rotation.y = 0.2 + Math.sin(t * 1.8) * 0.05; P.torso.rotation.z = 0.06; },
+  glasses: (P, t) => { const l = P.limbs.L; l.sh.rotation.z = -0.5; l.sh.rotation.x = -0.75; l.el.rotation.x = -2.35; l.el.rotation.z = 0.15; P.head.rotation.x = 0.1 + Math.sin(t * 2) * 0.02; },
+  legUp: (P, t) => { akimbo(P.limbs.L); const r = P.limbs.R; r.hip.rotation.x = -1.05; r.kn.rotation.x = 1.45;
+    P.torso.rotation.x = -0.08; P.torso.rotation.z = -0.06; P.head.rotation.z = 0.08; P.hips.position.y = 0.96; },
+};
+// плавный переход между позами соседних ключей
+const POSE_BLEND = 0.45;
+function poseBlendInfo(o, t) {
+  if (!o.keys || o.keys.length < 2) return null;
+  const K = prepKeys(o.keys); if (t <= K[0].t) return null;
+  let i = 0; while (i < K.length - 1 && K[i + 1].t <= t) i++;
+  if (i === 0) return null;
+  const cur = K[i].pose || 'auto', prev = K[i - 1].pose || 'auto', u = (t - K[i].t) / POSE_BLEND;
+  return cur === prev || u >= 1 ? null : { cur, prev, w: u * u * (3 - 2 * u) };
+}
+function snapPose(P) {
+  const J = [P.hips, P.torso, P.head]; for (const k of ['L', 'R']) { const l = P.limbs[k]; J.push(l.sh, l.el, l.hip, l.kn); }
+  return J.map((j) => [j, j.rotation.clone(), j.position.clone()]);
+}
+function poseAnimated(g, o, t, pose, project) {
+  const B = g.userData.kind === 'person' && pose === (poseBlendInfo(o, t)?.cur) ? poseBlendInfo(o, t) : null;
+  if (!B) return posePerson(g, o, t, pose, project);
+  posePerson(g, o, t, B.prev, project); const S = snapPose(g.userData);
+  const sp = posePerson(g, o, t, B.cur, project);
+  for (const [j, r, p] of S) { j.rotation.set(lerp(r.x, j.rotation.x, B.w), lerp(r.y, j.rotation.y, B.w), lerp(r.z, j.rotation.z, B.w)); j.position.lerpVectors(p, j.position.clone(), B.w); }
+  return sp;
+}
 function posePerson(g, o, t, pose, project) {
   const P = g.userData, { hips, torso, head, limbs } = P;
   const speed = pose === 'auto' ? velocity(o, t, project).speed : 0;
@@ -283,7 +317,7 @@ function posePerson(g, o, t, pose, project) {
     limbs.R.sh.rotation.x = -1.5; limbs.R.sh.rotation.z = 0.1;
   } else if (pose === 'armsUp') {
     limbs.L.sh.rotation.z = -2.8; limbs.R.sh.rotation.z = 2.8;
-  }
+  } else if (MODEL_POSES[pose]) MODEL_POSES[pose](P, t);
   return speed;
 }
 
@@ -423,7 +457,7 @@ export class Stage {
       const h = g.userData.hinge;   // при петле узел стоит на петле, а pos — центр основания без поворота
       g.position.set(W.pos[0] + (h ? h[0] * W.scale[0] : 0), W.pos[1] + (h ? h[1] * W.scale[1] : 0), W.pos[2] + (h ? h[2] * W.scale[2] : 0));
       g.quaternion.copy(W.quat); g.scale.set(...W.scale);
-      if (g.userData.kind === 'person') posePerson(g, o, t, W.pose || 'auto', this.project);
+      if (g.userData.kind === 'person') poseAnimated(g, o, t, W.pose || 'auto', this.project);
       if (g.userData.mixer) g.userData.mixer.setTime(Math.max(0, t - (o.glb?.offset || 0)));
     }
   }
